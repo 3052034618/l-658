@@ -18,6 +18,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useRefundStore } from '@/stores/refundStore';
+import { useOrderStore } from '@/stores/orderStore';
+import { useMessageStore } from '@/stores/messageStore';
 import type { RefundRequest } from '@/types';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -47,6 +49,8 @@ function getBankInfo(applicantId: string): BankInfo {
 export default function FinancePayoutsPage() {
   const requests = useRefundStore((s) => s.requests);
   const markAsPaid = useRefundStore((s) => s.markAsPaid);
+  const updateOrderStatus = useOrderStore((s) => s.updateOrderStatus);
+  const pushNotification = useMessageStore((s) => s.pushNotification);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -153,6 +157,25 @@ export default function FinancePayoutsPage() {
     setProcessingId(request.id);
     await new Promise((resolve) => setTimeout(resolve, 1200));
     markAsPaid(request.id);
+    updateOrderStatus(request.orderId, 'refunded');
+
+    pushNotification({
+      userId: request.applicantId,
+      type: 'refund',
+      title: '退款已到账',
+      content: `订单 ${request.orderNo} 的退款 ¥${request.calculatedAmount} 已打款到您的账户，请查收。`,
+      relatedId: request.orderId,
+      relatedType: 'order',
+    });
+    pushNotification({
+      userId: 'u_005',
+      type: 'refund',
+      title: '退款已打款完成',
+      content: `订单 ${request.orderNo} 退款 ¥${request.calculatedAmount} 已完成打款，申请人 ${request.applicantName}。`,
+      relatedId: request.id,
+      relatedType: 'refund',
+    });
+
     setSelectedIds((prev) => {
       const next = new Set(prev);
       next.delete(request.id);
@@ -167,8 +190,20 @@ export default function FinancePayoutsPage() {
     setBatchProcessing(true);
     const ids = Array.from(selectedIds);
     for (let i = 0; i < ids.length; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      const request = requests.find((r) => r.id === ids[i]);
       markAsPaid(ids[i]);
+      if (request) {
+        updateOrderStatus(request.orderId, 'refunded');
+        pushNotification({
+          userId: request.applicantId,
+          type: 'refund',
+          title: '退款已到账',
+          content: `订单 ${request.orderNo} 的退款 ¥${request.calculatedAmount} 已打款到您的账户，请查收。`,
+          relatedId: request.orderId,
+          relatedType: 'order',
+        });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
     }
     setSelectedIds(new Set());
     setBatchProcessing(false);
@@ -176,17 +211,24 @@ export default function FinancePayoutsPage() {
   };
 
   const handleDownloadVoucher = (request: RefundRequest) => {
+    const bankInfo = getBankInfo(request.applicantId);
     const content = `
 退款打款凭证
 =====================================
 退款单号: ${request.id.toUpperCase()}
 关联订单: ${request.orderNo}
-收款人: ${getBankInfo(request.applicantId).accountHolder}
-银行: ${getBankInfo(request.applicantId).bankName}
-账号: ${getBankInfo(request.applicantId).accountNo}
-打款金额: ¥${request.calculatedAmount}
+退款类型: ${request.type === 'change' ? '服务变更' : request.consumedRatio === 0 ? '全额退款' : '部分退款'}
+申请人: ${request.applicantName}
+收款人: ${bankInfo.accountHolder}
+银行: ${bankInfo.bankName}
+账号: ${bankInfo.accountNo}
+申请金额: ¥${request.requestedAmount}
+系统计算金额: ¥${request.calculatedAmount}
+消耗比例: ${Math.round(request.consumedRatio * 100)}%
 审核人: ${request.reviewerName || '-'}
+审核时间: ${request.reviewedAt ? format(new Date(request.reviewedAt), 'yyyy-MM-dd HH:mm:ss', { locale: zhCN }) : '-'}
 打款时间: ${request.paidAt ? format(new Date(request.paidAt), 'yyyy-MM-dd HH:mm:ss', { locale: zhCN }) : format(new Date(), 'yyyy-MM-dd HH:mm:ss', { locale: zhCN })}
+打款金额: ¥${request.calculatedAmount}
 状态: ${request.status === 'paid' ? '已到账' : '待打款'}
 =====================================
 此凭证由系统自动生成

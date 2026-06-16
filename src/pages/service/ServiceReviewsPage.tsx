@@ -16,6 +16,8 @@ import {
   Hash,
 } from 'lucide-react';
 import { useRefundStore } from '@/stores/refundStore';
+import { useOrderStore } from '@/stores/orderStore';
+import { useMessageStore } from '@/stores/messageStore';
 import { useAuthStore } from '@/stores/authStore';
 import type { RefundRequest } from '@/types';
 import { cn } from '@/lib/utils';
@@ -70,6 +72,8 @@ function generateServiceDetails(request: RefundRequest): ServiceConsumptionItem[
 export default function ServiceReviewsPage() {
   const requests = useRefundStore((s) => s.requests);
   const reviewRequest = useRefundStore((s) => s.reviewRequest);
+  const updateOrderStatus = useOrderStore((s) => s.updateOrderStatus);
+  const pushNotification = useMessageStore((s) => s.pushNotification);
   const user = useAuthStore((s) => s.currentUser);
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -147,14 +151,45 @@ export default function ServiceReviewsPage() {
 
   const handleApprove = (id: string) => {
     if (!user) return;
+    const request = requests.find((r) => r.id === id);
+    if (!request) return;
     reviewRequest(id, 'approved', user.id, user.name);
+
+    pushNotification({
+      userId: request.applicantId,
+      type: 'refund',
+      title: '退款申请已通过',
+      content: `订单 ${request.orderNo} 的退款申请已审核通过，退款金额 ¥${request.calculatedAmount}，将在1-3个工作日内到账。`,
+      relatedId: request.orderId,
+      relatedType: 'order',
+    });
+    pushNotification({
+      userId: 'u_006',
+      type: 'refund',
+      title: '新退款待打款',
+      content: `订单 ${request.orderNo} 退款审核通过，金额 ¥${request.calculatedAmount}，请安排打款。`,
+      relatedId: id,
+      relatedType: 'refund',
+    });
   };
 
   const handleReject = (id: string) => {
     if (!user) return;
     const reason = rejectReasons[id]?.trim();
     if (!reason) return;
+    const request = requests.find((r) => r.id === id);
+    if (!request) return;
     reviewRequest(id, 'rejected', user.id, user.name, reason);
+    updateOrderStatus(request.orderId, 'confirmed');
+
+    pushNotification({
+      userId: request.applicantId,
+      type: 'refund',
+      title: '退款申请已驳回',
+      content: `订单 ${request.orderNo} 的退款申请已被驳回，原因：${reason}。如有疑问请联系客服。`,
+      relatedId: request.orderId,
+      relatedType: 'order',
+    });
     setRejectReasons((prev) => {
       const next = { ...prev };
       delete next[id];

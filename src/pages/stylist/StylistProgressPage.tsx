@@ -20,8 +20,10 @@ import {
   Star,
   AlertTriangle,
 } from 'lucide-react';
-import { mockOrders, mockPets } from '@/data/mockData';
-import type { BookingOrder } from '@/types';
+import { useOrderStore } from '@/stores/orderStore';
+import { useMessageStore } from '@/stores/messageStore';
+import { mockPets } from '@/data/mockData';
+import type { BookingOrder, ServiceLog } from '@/types';
 import { ORDER_STATUS_LABEL } from '@/types';
 import { StarRating } from '@/components/ui/Badges';
 import { format } from 'date-fns';
@@ -39,9 +41,13 @@ interface StepState {
 
 export default function StylistProgressPage() {
   const navigate = useNavigate();
-  const { orderId } = useParams<{ orderId: string }>();
+  const { id } = useParams<{ id: string }>();
 
-  const order: BookingOrder | undefined = mockOrders.find((o) => o.id === orderId);
+  const getOrderById = useOrderStore((s) => s.getOrderById);
+  const addServiceLog = useOrderStore((s) => s.addServiceLog);
+  const updateOrderStatus = useOrderStore((s) => s.updateOrderStatus);
+  const pushNotification = useMessageStore((s) => s.pushNotification);
+  const order: BookingOrder | undefined = id ? getOrderById(id) : undefined;
   const pet = order ? mockPets.find((p) => p.id === order.petId) : undefined;
 
   const steps = useMemo(() => {
@@ -139,14 +145,67 @@ export default function StylistProgressPage() {
   const progress = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
 
   const handleSubmit = async () => {
+    if (!order) return;
     setIsSubmitting(true);
+
+    const completedSteps = Object.entries(stepStates).filter(([, s]) => s.completed);
+    for (const [stepIdx, state] of completedSteps) {
+      const i = Number(stepIdx);
+      const stepName = steps[i];
+      const existingLog = order.serviceLogs.find(
+        (l) => l.type === 'progress' && l.content.includes(stepName)
+      );
+      if (!existingLog && state.photos.length > 0) {
+        const log: ServiceLog = {
+          id: `sl_${Date.now()}_${i}`,
+          timestamp: new Date().toISOString(),
+          type: state.photos.length > 0 ? 'photo' : 'progress',
+          staffId: order.assignedStaffId,
+          staffName: order.assignedStaffName,
+          content: state.note || `${stepName}步骤已完成`,
+          photos: state.photos.length > 0 ? state.photos : undefined,
+        };
+        addServiceLog(order.id, log);
+      }
+    }
+
+    pushNotification({
+      userId: order.ownerId,
+      type: 'service',
+      title: `${order.petName}的服务进度更新`,
+      content: `${order.assignedStaffName || '服务人员'}更新了服务进度，已完成 ${completedSteps.length}/${steps.length} 个步骤。`,
+      relatedId: order.id,
+      relatedType: 'order',
+    });
+
     await new Promise((r) => setTimeout(r, 1000));
     setIsSubmitting(false);
-    alert('服务进度已更新，主人会收到实时通知！');
   };
 
   const handleCompleteService = async () => {
+    if (!order) return;
     setIsSubmitting(true);
+
+    const completeLog: ServiceLog = {
+      id: `sl_${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: 'complete',
+      staffId: order.assignedStaffId,
+      staffName: order.assignedStaffName,
+      content: `${order.serviceType === 'grooming' ? '美容' : '寄养'}服务已全部完成，主人可以来接${order.petName}啦！`,
+    };
+    addServiceLog(order.id, completeLog);
+    updateOrderStatus(order.id, 'completed');
+
+    pushNotification({
+      userId: order.ownerId,
+      type: 'service',
+      title: `${order.petName}的服务已完成`,
+      content: `${order.serviceType === 'grooming' ? '美容' : '寄养'}服务已全部完成，快来接${order.petName}回家吧！记得给服务打分哦~`,
+      relatedId: order.id,
+      relatedType: 'order',
+    });
+
     await new Promise((r) => setTimeout(r, 1200));
     setIsSubmitting(false);
     navigate('/stylist/tasks');
@@ -159,7 +218,7 @@ export default function StylistProgressPage() {
           <AlertTriangle className="w-10 h-10 text-secondary-300" />
         </div>
         <h3 className="font-semibold text-lg text-secondary-700 mb-1.5">订单不存在</h3>
-        <p className="text-sm text-secondary-400 mb-6">找不到ID为 {orderId} 的订单</p>
+        <p className="text-sm text-secondary-400 mb-6">找不到ID为 {id} 的订单</p>
         <button
           onClick={() => navigate('/stylist/tasks')}
           className="px-6 py-2.5 rounded-xl text-sm font-semibold text-primary-600 bg-primary-50 hover:bg-primary-100 transition-all flex items-center gap-2"

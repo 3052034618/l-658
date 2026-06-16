@@ -17,7 +17,9 @@ import {
   ChevronRight,
   TrendingUp,
 } from 'lucide-react';
-import { mockOrders, mockStaff } from '@/data/mockData';
+import { useOrderStore } from '@/stores/orderStore';
+import { useMessageStore } from '@/stores/messageStore';
+import { mockStaff } from '@/data/mockData';
 import type { BookingOrder, Staff } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -71,16 +73,18 @@ function calculateMatchScore(order: BookingOrder, staff: Staff): StaffMatch {
 
 export default function ManagerDispatchPage() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [assignedOrders, setAssignedOrders] = useState<Set<string>>(new Set());
+  const orders = useOrderStore((s) => s.orders);
+  const assignStaff = useOrderStore((s) => s.assignStaff);
+  const pushNotification = useMessageStore((s) => s.pushNotification);
 
   const pendingOrders = useMemo(() => {
-    return mockOrders.filter(
-      (o) => (o.status === 'confirmed' || o.status === 'pending') && !assignedOrders.has(o.id),
+    return orders.filter(
+      (o) => (o.status === 'confirmed' || o.status === 'pending') && !o.assignedStaffId,
     );
-  }, [assignedOrders]);
+  }, [orders]);
 
   const selectedOrder = useMemo(
-    () => pendingOrders.find((o) => o.id === selectedOrderId) || pendingOrders[0],
+    () => pendingOrders.find((o) => o.id === selectedOrderId) || pendingOrders[0] || null,
     [pendingOrders, selectedOrderId],
   );
 
@@ -90,13 +94,30 @@ export default function ManagerDispatchPage() {
       .map((s) => calculateMatchScore(selectedOrder, s))
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
-  }, [selectedOrder]);
+  }, [selectedOrder, orders]);
 
   const handleAssign = (orderId: string, staffId: string) => {
-    setAssignedOrders((prev) => new Set([...prev, orderId]));
-    if (selectedOrderId === orderId) {
-      setSelectedOrderId(null);
-    }
+    const staff = mockStaff.find((s) => s.id === staffId);
+    if (!staff) return;
+    const order = orders.find((o) => o.id === orderId);
+    assignStaff(orderId, staffId, staff.name);
+    pushNotification({
+      userId: staffId,
+      type: 'task',
+      title: '您有新的任务分配',
+      content: `订单号 ${order?.orderNo}：${order?.petBreed} ${order?.petName}，${order?.services.join('、')}，请及时查看。`,
+      relatedId: orderId,
+      relatedType: 'order',
+    });
+    pushNotification({
+      userId: order?.ownerId || '',
+      type: 'booking',
+      title: '服务人员已分配',
+      content: `您的订单 ${order?.orderNo} 已分配给${staff.role === 'stylist' ? '美容师' : '寄养师'}${staff.name}，届时将为您的宠物提供服务。`,
+      relatedId: orderId,
+      relatedType: 'order',
+    });
+    setSelectedOrderId(null);
   };
 
   const getScoreColor = (score: number) => {

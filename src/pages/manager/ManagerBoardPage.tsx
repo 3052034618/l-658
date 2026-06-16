@@ -11,7 +11,8 @@ import {
   UserCircle2,
   PawPrint,
 } from 'lucide-react';
-import { mockOrders, mockStaff } from '@/data/mockData';
+import { mockStaff } from '@/data/mockData';
+import { useOrderStore } from '@/stores/orderStore';
 import type { BookingOrder, OrderStatus } from '@/types';
 import { ORDER_STATUS_LABEL } from '@/types';
 import { cn } from '@/lib/utils';
@@ -37,6 +38,7 @@ type ServiceFilter = 'all' | 'boarding' | 'grooming';
 export default function ManagerBoardPage() {
   const [selectedDate, setSelectedDate] = useState('2026-06-16');
   const [serviceFilter, setServiceFilter] = useState<ServiceFilter>('all');
+  const orders = useOrderStore((s) => s.orders);
 
   const timeSlots = useMemo(() => {
     const slots: { label: string; value: number }[] = [];
@@ -50,16 +52,16 @@ export default function ManagerBoardPage() {
   }, []);
 
   const todayOrders = useMemo(() => {
-    return mockOrders.filter((o) => {
+    return orders.filter((o) => {
       const orderDate = new Date(o.startTime).toISOString().split('T')[0];
       const dateMatch = orderDate === selectedDate;
       const serviceMatch = serviceFilter === 'all' || o.serviceType === serviceFilter;
       return dateMatch && serviceMatch;
     });
-  }, [selectedDate, serviceFilter]);
+  }, [orders, selectedDate, serviceFilter]);
 
   const stats = useMemo(() => {
-    const today = mockOrders.filter(
+    const today = orders.filter(
       (o) => new Date(o.startTime).toISOString().split('T')[0] === selectedDate,
     );
     return {
@@ -68,7 +70,7 @@ export default function ManagerBoardPage() {
       pending: today.filter((o) => o.status === 'confirmed' && !o.assignedStaffId).length,
       alerts: 2,
     };
-  }, [selectedDate]);
+  }, [orders, selectedDate]);
 
   const getOrderPosition = (order: BookingOrder) => {
     const start = new Date(order.startTime);

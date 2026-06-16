@@ -19,7 +19,8 @@ import {
   PawPrint,
   AlertTriangle,
 } from 'lucide-react';
-import { mockOrders, mockPets } from '@/data/mockData';
+import { useOrderStore } from '@/stores/orderStore';
+import { mockPets } from '@/data/mockData';
 import type { BookingOrder } from '@/types';
 import { ORDER_STATUS_LABEL } from '@/types';
 import { StarRating, EmptyState } from '@/components/ui/Badges';
@@ -85,6 +86,7 @@ const groomingSteps = ['接宠', '洗澡', '修剪', '吹干', '造型', '完成
 
 export default function StylistTasksPage() {
   const navigate = useNavigate();
+  const orders = useOrderStore((s) => s.orders);
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
   const [now, setNow] = useState(new Date());
 
@@ -94,14 +96,14 @@ export default function StylistTasksPage() {
   }, []);
 
   const myOrders = useMemo(() => {
-    return mockOrders.filter((o) => {
+    return orders.filter((o) => {
       if (o.assignedStaffId === STYLIST_ID) return true;
       if (!o.assignedStaffId && o.status === 'confirmed') {
         return o.storeId === 's_001';
       }
       return false;
     });
-  }, []);
+  }, [orders]);
 
   const todayStr = '2026-06-16';
   const todayOrders = useMemo(
@@ -178,7 +180,7 @@ export default function StylistTasksPage() {
             : 'border-secondary-100',
         )}
         style={{ marginTop: index === 0 ? 0 : -60 }}
-        onClick={() => navigate(`/stylist/checkin/${order.id}`)}
+        onClick={() => navigate(`/stylist/tasks/${order.id}/checkin`)}
       >
         {index === 0 && (
           <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-20">
@@ -258,7 +260,7 @@ export default function StylistTasksPage() {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate(`/stylist/checkin/${order.id}`);
+                  navigate(`/stylist/tasks/${order.id}/checkin`);
                 }}
                 className="flex-1 py-3 rounded-2xl font-bold text-white bg-gradient-to-r from-primary-500 to-primary-400 shadow-glow hover:shadow-lg hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2"
               >
@@ -292,7 +294,7 @@ export default function StylistTasksPage() {
         transition={{ type: 'spring', stiffness: 300, damping: 24 }}
         whileHover={{ y: -4 }}
         className="bg-white rounded-3xl border border-primary-200 shadow-floating overflow-hidden cursor-pointer"
-        onClick={() => navigate(`/stylist/progress/${order.id}`)}
+        onClick={() => navigate(`/stylist/tasks/${order.id}/progress`)}
       >
         <div className="relative h-48 overflow-hidden bg-gradient-to-br from-primary-50 to-secondary-50">
           {photos[0] && (
@@ -367,7 +369,7 @@ export default function StylistTasksPage() {
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                navigate(`/stylist/checkin/${order.id}`);
+                navigate(`/stylist/tasks/${order.id}/checkin`);
               }}
               className="flex-1 py-3 rounded-2xl font-semibold text-primary-600 bg-primary-50 hover:bg-primary-100 transition-all flex items-center justify-center gap-2"
             >
@@ -377,7 +379,7 @@ export default function StylistTasksPage() {
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                navigate(`/stylist/progress/${order.id}`);
+                navigate(`/stylist/tasks/${order.id}/progress`);
               }}
               className="flex-1 py-3 rounded-2xl font-semibold text-white bg-gradient-to-r from-primary-500 to-primary-400 hover:shadow-lg transition-all flex items-center justify-center gap-2"
             >
@@ -401,7 +403,7 @@ export default function StylistTasksPage() {
         transition={{ type: 'spring', stiffness: 300, damping: 24 }}
         whileHover={{ x: 4, backgroundColor: '#FFF8F3' }}
         className="bg-white rounded-2xl border border-secondary-100 p-4 flex items-center gap-4 cursor-pointer hover:shadow-soft transition-all"
-        onClick={() => navigate(`/stylist/progress/${order.id}`)}
+        onClick={() => navigate(`/stylist/tasks/${order.id}/progress`)}
       >
         <div className="w-16 h-16 rounded-2xl overflow-hidden flex-shrink-0 ring-2 ring-white shadow-soft">
           {photos[0] ? (

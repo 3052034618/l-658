@@ -15,6 +15,8 @@ import {
   FileText,
 } from 'lucide-react';
 import { useOrderStore } from '@/stores/orderStore';
+import { useRefundStore } from '@/stores/refundStore';
+import { useMessageStore } from '@/stores/messageStore';
 import { StatusBadge } from '@/components/ui/Badges';
 import { clsx } from 'clsx';
 import { format } from 'date-fns';
@@ -62,6 +64,9 @@ export default function OwnerRefundPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const getOrderById = useOrderStore((s) => s.getOrderById);
+  const updateOrderStatus = useOrderStore((s) => s.updateOrderStatus);
+  const addRequest = useRefundStore((s) => s.addRequest);
+  const pushNotification = useMessageStore((s) => s.pushNotification);
   const order = id ? getOrderById(id) : undefined;
 
   const [refundType, setRefundType] = useState<RefundType>('partial');
@@ -99,6 +104,36 @@ export default function OwnerRefundPage() {
   }
 
   const handleSubmit = () => {
+    if (!order || (!reason && refundType !== 'change')) return;
+    updateOrderStatus(order.id, 'refunding');
+    addRequest({
+      orderId: order.id,
+      orderNo: order.orderNo,
+      applicantId: order.ownerId,
+      applicantName: order.ownerName,
+      type: refundType === 'change' ? 'change' : 'refund',
+      reason: reason || '服务变更申请',
+      consumedRatio: refundType === 'full' ? 0 : consumedRatio / 100,
+      requestedAmount: calculation.refund,
+      calculatedAmount: calculation.refund,
+      status: 'pending',
+    });
+    pushNotification({
+      userId: 'u_005',
+      type: 'refund',
+      title: '新退款申请待审核',
+      content: `订单 ${order.orderNo} 申请${refundType === 'full' ? '全额' : refundType === 'partial' ? '部分' : '变更'}退款 ¥${calculation.refund}，请尽快处理。`,
+      relatedId: order.id,
+      relatedType: 'refund',
+    });
+    pushNotification({
+      userId: order.ownerId,
+      type: 'refund',
+      title: '退款申请已提交',
+      content: `订单 ${order.orderNo} 的退款申请已提交，客服将在1-2个工作日内审核。`,
+      relatedId: order.id,
+      relatedType: 'order',
+    });
     setSubmitted(true);
   };
 

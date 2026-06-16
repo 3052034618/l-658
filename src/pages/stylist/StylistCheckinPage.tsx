@@ -20,8 +20,10 @@ import {
   MapPin,
   ChevronRight,
 } from 'lucide-react';
-import { mockOrders, mockPets } from '@/data/mockData';
-import type { HealthCheckData } from '@/types';
+import { useOrderStore } from '@/stores/orderStore';
+import { useMessageStore } from '@/stores/messageStore';
+import { mockPets } from '@/data/mockData';
+import type { HealthCheckData, ServiceLog } from '@/types';
 import { format } from 'date-fns';
 import { clsx } from 'clsx';
 
@@ -56,9 +58,13 @@ const APPETITE_LABEL: Record<QualityLevel, { label: string; color: string }> = {
 
 export default function StylistCheckinPage() {
   const navigate = useNavigate();
-  const { orderId } = useParams<{ orderId: string }>();
+  const { id } = useParams<{ id: string }>();
 
-  const order = mockOrders.find((o) => o.id === orderId);
+  const getOrderById = useOrderStore((s) => s.getOrderById);
+  const updateOrderStatus = useOrderStore((s) => s.updateOrderStatus);
+  const addServiceLog = useOrderStore((s) => s.addServiceLog);
+  const pushNotification = useMessageStore((s) => s.pushNotification);
+  const order = id ? getOrderById(id) : undefined;
   const pet = order ? mockPets.find((p) => p.id === order.petId) : undefined;
 
   const [scanStep, setScanStep] = useState<'scanning' | 'success' | 'form'>('scanning');
@@ -130,12 +136,32 @@ export default function StylistCheckinPage() {
       notes: notes || undefined,
     };
 
-    console.log('提交健康检查数据:', healthData);
-    console.log('上传照片:', uploadedPhotos);
+    const checkinLog: ServiceLog = {
+      id: `sl_${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      type: 'checkin',
+      staffId: order.assignedStaffId,
+      staffName: order.assignedStaffName,
+      content: `${order.petName}已到店，体温${tempNum}℃，精神状态${spirit === 'good' ? '良好' : spirit === 'normal' ? '一般' : '较差'}`,
+      photos: uploadedPhotos.length > 0 ? uploadedPhotos : undefined,
+      healthData,
+    };
 
-    await new Promise((r) => setTimeout(r, 1200));
+    addServiceLog(order.id, checkinLog);
+    updateOrderStatus(order.id, 'in_service');
+
+    pushNotification({
+      userId: order.ownerId,
+      type: 'service',
+      title: `${order.petName}已到店登记`,
+      content: `${order.assignedStaffName || '服务人员'}已完成到店登记：体温${tempNum}℃，精神状态${spirit === 'good' ? '良好' : spirit === 'normal' ? '一般' : '较差'}，服务即将开始。`,
+      relatedId: order.id,
+      relatedType: 'order',
+    });
+
+    await new Promise((r) => setTimeout(r, 800));
     setIsSubmitting(false);
-    navigate(`/stylist/progress/${order.id}`);
+    navigate(`/stylist/tasks/${order.id}/progress`);
   };
 
   const canSubmit = tempValid && uploadedPhotos.length > 0;
@@ -147,7 +173,7 @@ export default function StylistCheckinPage() {
           <AlertTriangle className="w-10 h-10 text-secondary-300" />
         </div>
         <h3 className="font-semibold text-lg text-secondary-700 mb-1.5">订单不存在</h3>
-        <p className="text-sm text-secondary-400 mb-6">找不到ID为 {orderId} 的订单</p>
+        <p className="text-sm text-secondary-400 mb-6">找不到ID为 {id} 的订单</p>
         <button
           onClick={() => navigate('/stylist/tasks')}
           className="px-6 py-2.5 rounded-xl text-sm font-semibold text-primary-600 bg-primary-50 hover:bg-primary-100 transition-all flex items-center gap-2"

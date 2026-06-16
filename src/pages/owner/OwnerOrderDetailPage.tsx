@@ -361,7 +361,7 @@ export default function OwnerOrderDetailPage() {
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               {canRefund && (
                 <button
-                  onClick={() => navigate(`/owner/refund/${order.id}`)}
+                  onClick={() => navigate(`/owner/orders/${order.id}/refund`)}
                   className="flex-1 py-3 px-5 rounded-xl font-medium text-orange-600 bg-orange-50 hover:bg-orange-100 transition-colors flex items-center justify-center gap-2"
                 >
                   <RefreshCcw className="w-4 h-4" />
