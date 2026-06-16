@@ -103,6 +103,7 @@ export interface ServiceLog {
   content: string;
   photos?: string[];
   healthData?: HealthCheckData;
+  stepIndex?: number;
 }
 
 export interface HealthCheckData {

@@ -45,6 +45,7 @@ export default function StylistProgressPage() {
 
   const getOrderById = useOrderStore((s) => s.getOrderById);
   const addServiceLog = useOrderStore((s) => s.addServiceLog);
+  const updateServiceLog = useOrderStore((s) => s.updateServiceLog);
   const updateOrderStatus = useOrderStore((s) => s.updateOrderStatus);
   const pushNotification = useMessageStore((s) => s.pushNotification);
   const order: BookingOrder | undefined = id ? getOrderById(id) : undefined;
@@ -152,10 +153,17 @@ export default function StylistProgressPage() {
     for (const [stepIdx, state] of completedSteps) {
       const i = Number(stepIdx);
       const stepName = steps[i];
-      const existingLog = order.serviceLogs.find(
-        (l) => l.type === 'progress' && l.content.includes(stepName)
-      );
-      if (!existingLog && state.photos.length > 0) {
+      const existingLog = order.serviceLogs.find((l) => l.stepIndex === i);
+
+      if (existingLog) {
+        const newPhotos = state.photos.filter((p) => !(existingLog.photos || []).includes(p));
+        if (newPhotos.length > 0 || state.note !== existingLog.content) {
+          updateServiceLog(order.id, existingLog.id, {
+            content: state.note || existingLog.content,
+            photos: newPhotos.length > 0 ? newPhotos : undefined,
+          });
+        }
+      } else {
         const log: ServiceLog = {
           id: `sl_${Date.now()}_${i}`,
           timestamp: new Date().toISOString(),
@@ -164,6 +172,7 @@ export default function StylistProgressPage() {
           staffName: order.assignedStaffName,
           content: state.note || `${stepName}步骤已完成`,
           photos: state.photos.length > 0 ? state.photos : undefined,
+          stepIndex: i,
         };
         addServiceLog(order.id, log);
       }

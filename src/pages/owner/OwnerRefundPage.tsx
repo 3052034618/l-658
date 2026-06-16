@@ -66,12 +66,18 @@ export default function OwnerRefundPage() {
   const getOrderById = useOrderStore((s) => s.getOrderById);
   const updateOrderStatus = useOrderStore((s) => s.updateOrderStatus);
   const addRequest = useRefundStore((s) => s.addRequest);
+  const updateRequest = useRefundStore((s) => s.updateRequest);
+  const getPendingByOrderId = useRefundStore((s) => s.getPendingByOrderId);
   const pushNotification = useMessageStore((s) => s.pushNotification);
   const order = id ? getOrderById(id) : undefined;
+  const existingPending = order ? getPendingByOrderId(order.id) : undefined;
 
-  const [refundType, setRefundType] = useState<RefundType>('partial');
-  const [reason, setReason] = useState('');
-  const [consumedRatio, setConsumedRatio] = useState(30);
+  const [refundType, setRefundType] = useState<RefundType>(() => {
+    if (!existingPending) return 'partial';
+    return existingPending.type === 'change' ? 'change' : existingPending.consumedRatio === 0 ? 'full' : 'partial';
+  });
+  const [reason, setReason] = useState(existingPending?.reason || '');
+  const [consumedRatio, setConsumedRatio] = useState(existingPending ? Math.round(existingPending.consumedRatio * 100) : 30);
   const [description, setDescription] = useState('');
   const [showReasons, setShowReasons] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -106,34 +112,57 @@ export default function OwnerRefundPage() {
   const handleSubmit = () => {
     if (!order || (!reason && refundType !== 'change')) return;
     updateOrderStatus(order.id, 'refunding');
-    addRequest({
+
+    const requestData = {
       orderId: order.id,
       orderNo: order.orderNo,
       applicantId: order.ownerId,
       applicantName: order.ownerName,
-      type: refundType === 'change' ? 'change' : 'refund',
+      type: (refundType === 'change' ? 'change' : 'refund') as 'refund' | 'change',
       reason: reason || '服务变更申请',
       consumedRatio: refundType === 'full' ? 0 : consumedRatio / 100,
       requestedAmount: calculation.refund,
       calculatedAmount: calculation.refund,
-      status: 'pending',
-    });
-    pushNotification({
-      userId: 'u_005',
-      type: 'refund',
-      title: '新退款申请待审核',
-      content: `订单 ${order.orderNo} 申请${refundType === 'full' ? '全额' : refundType === 'partial' ? '部分' : '变更'}退款 ¥${calculation.refund}，请尽快处理。`,
-      relatedId: order.id,
-      relatedType: 'refund',
-    });
-    pushNotification({
-      userId: order.ownerId,
-      type: 'refund',
-      title: '退款申请已提交',
-      content: `订单 ${order.orderNo} 的退款申请已提交，客服将在1-2个工作日内审核。`,
-      relatedId: order.id,
-      relatedType: 'order',
-    });
+      status: 'pending' as const,
+    };
+
+    if (existingPending) {
+      updateRequest(existingPending.id, requestData);
+      pushNotification({
+        userId: 'u_005',
+        type: 'refund',
+        title: '退款申请已更新',
+        content: `订单 ${order.orderNo} 的退款申请已更新，${refundType === 'full' ? '全额' : refundType === 'partial' ? '部分' : '变更'}退款 ¥${calculation.refund}，请尽快处理。`,
+        relatedId: order.id,
+        relatedType: 'refund',
+      });
+      pushNotification({
+        userId: order.ownerId,
+        type: 'refund',
+        title: '退款申请已更新',
+        content: `订单 ${order.orderNo} 的退款申请已更新，客服将在1-2个工作日内审核。`,
+        relatedId: order.id,
+        relatedType: 'order',
+      });
+    } else {
+      addRequest(requestData);
+      pushNotification({
+        userId: 'u_005',
+        type: 'refund',
+        title: '新退款申请待审核',
+        content: `订单 ${order.orderNo} 申请${refundType === 'full' ? '全额' : refundType === 'partial' ? '部分' : '变更'}退款 ¥${calculation.refund}，请尽快处理。`,
+        relatedId: order.id,
+        relatedType: 'refund',
+      });
+      pushNotification({
+        userId: order.ownerId,
+        type: 'refund',
+        title: '退款申请已提交',
+        content: `订单 ${order.orderNo} 的退款申请已提交，客服将在1-2个工作日内审核。`,
+        relatedId: order.id,
+        relatedType: 'order',
+      });
+    }
     setSubmitted(true);
   };
 

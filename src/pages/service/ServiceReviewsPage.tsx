@@ -24,12 +24,13 @@ import { cn } from '@/lib/utils';
 import { format, differenceInMinutes } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 
-type TabKey = 'pending' | 'approved' | 'rejected';
+type TabKey = 'pending' | 'approved' | 'rejected' | 'paid';
 
 const TABS: { key: TabKey; label: string; icon: typeof Clock }[] = [
   { key: 'pending', label: '待处理', icon: Clock },
   { key: 'approved', label: '已通过', icon: CheckCircle2 },
   { key: 'rejected', label: '已驳回', icon: XCircle },
+  { key: 'paid', label: '已打款', icon: DollarSign },
 ];
 
 const REFUND_TYPE_CONFIG = {
@@ -89,6 +90,7 @@ export default function ServiceReviewsPage() {
     const rejectedToday = requests.filter(
       (r) => r.status === 'rejected' && r.reviewedAt?.startsWith(todayStr),
     );
+    const paid = requests.filter((r) => r.status === 'paid');
     const allReviewed = requests.filter((r) => r.status !== 'pending' && r.reviewedAt);
     const avgDuration = allReviewed.length > 0
       ? Math.round(
@@ -104,6 +106,7 @@ export default function ServiceReviewsPage() {
       pending: pending.length,
       approvedToday: approvedToday.length,
       rejectedToday: rejectedToday.length,
+      paid: paid.length,
       avgDuration,
     };
   }, [requests]);
@@ -140,12 +143,12 @@ export default function ServiceReviewsPage() {
       textColor: 'text-rose-600',
     },
     {
-      label: '平均处理时长',
-      value: `${stats.avgDuration}分钟`,
-      icon: Timer,
-      gradient: 'from-indigo-500 to-violet-400',
-      lightBg: 'bg-indigo-50',
-      textColor: 'text-indigo-600',
+      label: '已打款',
+      value: stats.paid,
+      icon: DollarSign,
+      gradient: 'from-accent-mint to-teal-400',
+      lightBg: 'bg-teal-50',
+      textColor: 'text-teal-600',
     },
   ];
 
@@ -284,7 +287,7 @@ export default function ServiceReviewsPage() {
                 <div className="w-20 h-20 rounded-full bg-secondary-50 flex items-center justify-center mx-auto mb-4">
                   <CheckCircle2 className="w-10 h-10 text-secondary-300" />
                 </div>
-                <div className="text-secondary-500">暂无{activeTab === 'pending' ? '待处理' : activeTab === 'approved' ? '已通过' : '已驳回'}的申请</div>
+                <div className="text-secondary-500">暂无{activeTab === 'pending' ? '待处理' : activeTab === 'approved' ? '已通过' : activeTab === 'rejected' ? '已驳回' : '已打款'}的申请</div>
               </motion.div>
             ) : (
               filteredRequests.map((request, idx) => {
@@ -425,10 +428,12 @@ export default function ServiceReviewsPage() {
                                       'ml-auto px-2 py-0.5 rounded-full text-xs font-bold',
                                       request.status === 'approved'
                                         ? 'bg-emerald-100 text-emerald-600'
+                                        : request.status === 'paid'
+                                        ? 'bg-teal-100 text-teal-600'
                                         : 'bg-rose-100 text-rose-600',
                                     )}
                                   >
-                                    {request.status === 'approved' ? '已通过' : '已驳回'}
+                                    {request.status === 'approved' ? '已通过' : request.status === 'paid' ? '已打款' : '已驳回'}
                                   </span>
                                 </div>
                                 {request.reviewComment && (
@@ -438,7 +443,13 @@ export default function ServiceReviewsPage() {
                                 )}
                                 {request.reviewedAt && (
                                   <div className="text-xs text-secondary-400 mt-2">
-                                    {format(new Date(request.reviewedAt), 'MM-dd HH:mm', { locale: zhCN })}
+                                    审核时间：{format(new Date(request.reviewedAt), 'MM-dd HH:mm', { locale: zhCN })}
+                                  </div>
+                                )}
+                                {request.status === 'paid' && request.paidAt && (
+                                  <div className="text-xs text-teal-600 mt-1 flex items-center gap-1">
+                                    <DollarSign className="w-3 h-3" />
+                                    打款时间：{format(new Date(request.paidAt), 'MM-dd HH:mm', { locale: zhCN })}
                                   </div>
                                 )}
                               </div>
