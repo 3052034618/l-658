@@ -20,6 +20,7 @@ import {
 import { useRefundStore } from '@/stores/refundStore';
 import { useOrderStore } from '@/stores/orderStore';
 import { useMessageStore } from '@/stores/messageStore';
+import { useAuthStore } from '@/stores/authStore';
 import type { RefundRequest } from '@/types';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -46,11 +47,21 @@ function getBankInfo(applicantId: string): BankInfo {
   );
 }
 
+const generateBatchNo = () => {
+  const now = new Date();
+  const dateStr = format(now, 'yyyyMMdd');
+  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `PAY-${dateStr}-${random}`;
+};
+
 export default function FinancePayoutsPage() {
   const requests = useRefundStore((s) => s.requests);
   const markAsPaid = useRefundStore((s) => s.markAsPaid);
   const updateOrderStatus = useOrderStore((s) => s.updateOrderStatus);
   const pushNotification = useMessageStore((s) => s.pushNotification);
+  const currentUser = useAuthStore((s) => s.currentUser);
+  const paidBy = currentUser?.id || 'u_006';
+  const paidByName = currentUser?.name || '财务系统';
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -156,7 +167,8 @@ export default function FinancePayoutsPage() {
   const handleSinglePayout = async (request: RefundRequest) => {
     setProcessingId(request.id);
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    markAsPaid(request.id);
+    const batchNo = generateBatchNo();
+    markAsPaid(request.id, paidBy, paidByName, batchNo);
     updateOrderStatus(request.orderId, 'refunded');
 
     pushNotification({
@@ -171,7 +183,7 @@ export default function FinancePayoutsPage() {
       userId: 'u_005',
       type: 'refund',
       title: '退款已打款完成',
-      content: `订单 ${request.orderNo} 退款 ¥${request.calculatedAmount} 已完成打款，申请人 ${request.applicantName}。`,
+      content: `订单 ${request.orderNo} 退款 ¥${request.calculatedAmount} 已完成打款，操作人 ${paidByName}，批次号 ${batchNo}。`,
       relatedId: request.id,
       relatedType: 'refund',
     });
@@ -182,16 +194,17 @@ export default function FinancePayoutsPage() {
       return next;
     });
     setProcessingId(null);
-    showToast(`打款成功：${request.applicantName} ¥${request.calculatedAmount}`);
+    showToast(`打款成功：${request.applicantName} ¥${request.calculatedAmount}，批次号 ${batchNo}`);
   };
 
   const handleBatchPayout = async () => {
     if (selectedIds.size === 0) return;
     setBatchProcessing(true);
     const ids = Array.from(selectedIds);
+    const batchNo = generateBatchNo();
     for (let i = 0; i < ids.length; i++) {
       const request = requests.find((r) => r.id === ids[i]);
-      markAsPaid(ids[i]);
+      markAsPaid(ids[i], paidBy, paidByName, batchNo);
       if (request) {
         updateOrderStatus(request.orderId, 'refunded');
         pushNotification({
@@ -207,7 +220,7 @@ export default function FinancePayoutsPage() {
     }
     setSelectedIds(new Set());
     setBatchProcessing(false);
-    showToast(`批量打款成功：${ids.length}笔，合计 ¥${selectedTotal.toLocaleString()}`);
+    showToast(`批量打款成功：${ids.length}笔，合计 ¥${selectedTotal.toLocaleString()}，批次号 ${batchNo}`);
   };
 
   const handleDownloadVoucher = (request: RefundRequest) => {
@@ -216,6 +229,7 @@ export default function FinancePayoutsPage() {
 退款打款凭证
 =====================================
 退款单号: ${request.id.toUpperCase()}
+批次号: ${request.batchNo || '-'}
 关联订单: ${request.orderNo}
 退款类型: ${request.type === 'change' ? '服务变更' : request.consumedRatio === 0 ? '全额退款' : '部分退款'}
 申请人: ${request.applicantName}
@@ -227,6 +241,7 @@ export default function FinancePayoutsPage() {
 消耗比例: ${Math.round(request.consumedRatio * 100)}%
 审核人: ${request.reviewerName || '-'}
 审核时间: ${request.reviewedAt ? format(new Date(request.reviewedAt), 'yyyy-MM-dd HH:mm:ss', { locale: zhCN }) : '-'}
+打款操作人: ${request.paidByName || '-'}
 打款时间: ${request.paidAt ? format(new Date(request.paidAt), 'yyyy-MM-dd HH:mm:ss', { locale: zhCN }) : format(new Date(), 'yyyy-MM-dd HH:mm:ss', { locale: zhCN })}
 打款金额: ¥${request.calculatedAmount}
 状态: ${request.status === 'paid' ? '已到账' : '待打款'}
@@ -413,7 +428,7 @@ export default function FinancePayoutsPage() {
               className="overflow-hidden border-t border-secondary-100"
             >
               <div className="px-5 py-4 bg-gradient-to-r from-secondary-50/50 to-white">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-sm">
                   <div>
                     <div className="text-xs text-secondary-400 mb-1">退款类型</div>
                     <div className="font-semibold text-secondary-700">
@@ -436,6 +451,18 @@ export default function FinancePayoutsPage() {
                       {format(new Date(request.createdAt), 'yyyy-MM-dd', { locale: zhCN })}
                     </div>
                   </div>
+                  {isPaid && request.batchNo && (
+                    <div>
+                      <div className="text-xs text-secondary-400 mb-1">打款批次号</div>
+                      <div className="font-semibold text-secondary-700 font-mono text-xs">{request.batchNo}</div>
+                    </div>
+                  )}
+                  {isPaid && request.paidByName && (
+                    <div>
+                      <div className="text-xs text-secondary-400 mb-1">打款操作人</div>
+                      <div className="font-semibold text-secondary-700">{request.paidByName}</div>
+                    </div>
+                  )}
                 </div>
                 {request.reviewComment && (
                   <div className="mt-4 pt-4 border-t border-secondary-100">

@@ -11,6 +11,7 @@ import ManagerBoardPage from '@/pages/manager/ManagerBoardPage';
 import ManagerDispatchPage from '@/pages/manager/ManagerDispatchPage';
 import ManagerAlertsPage from '@/pages/manager/ManagerAlertsPage';
 import ManagerStaffPage from '@/pages/manager/ManagerStaffPage';
+import ManagerStaffDetailPage from '@/pages/manager/ManagerStaffDetailPage';
 import StylistTasksPage from '@/pages/stylist/StylistTasksPage';
 import StylistCheckinPage from '@/pages/stylist/StylistCheckinPage';
 import StylistProgressPage from '@/pages/stylist/StylistProgressPage';
@@ -68,6 +69,7 @@ export default function App() {
         >
           <Route index element={<Navigate to="/manager/board" replace />} />
           <Route path="board" element={<ManagerBoardPage />} />
+          <Route path="staff/:staffId" element={<ManagerStaffDetailPage />} />
           <Route path="dispatch" element={<ManagerDispatchPage />} />
           <Route path="alerts" element={<ManagerAlertsPage />} />
           <Route path="staff" element={<ManagerStaffPage />} />

@@ -630,11 +630,13 @@ export default function OwnerOrderDetailPage() {
 
 function ServiceLogItem({ log, isLast }: { log: ServiceLog; isLast: boolean }) {
   const [expanded, setExpanded] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const config = logTypeConfig[log.type];
   const Icon = config.icon;
   const hasHealthData = !!log.healthData;
   const hasPhotos = !!log.photos && log.photos.length > 0;
-  const hasExtra = hasHealthData || hasPhotos;
+  const hasHistory = !!log.editHistory && log.editHistory.length > 0;
+  const hasExtra = hasHealthData || hasPhotos || hasHistory;
 
   return (
     <div className={clsx(!isLast && 'pb-4 border-b border-secondary-50')}>
@@ -656,13 +658,24 @@ function ServiceLogItem({ log, isLast }: { log: ServiceLog; isLast: boolean }) {
 
           {hasExtra && (
             <>
-              <button
-                onClick={() => setExpanded(!expanded)}
-                className="flex items-center gap-1 mt-2 text-xs text-primary-500 hover:text-primary-600 transition-colors"
-              >
-                {expanded ? '收起' : '展开详情'}
-                {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </button>
+              <div className="flex items-center gap-3 mt-2">
+                <button
+                  onClick={() => setExpanded(!expanded)}
+                  className="flex items-center gap-1 text-xs text-primary-500 hover:text-primary-600 transition-colors"
+                >
+                  {expanded ? '收起' : '展开详情'}
+                  {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+                {hasHistory && (
+                  <button
+                    onClick={() => setShowHistory(!showHistory)}
+                    className="flex items-center gap-1 text-xs text-secondary-400 hover:text-secondary-600 transition-colors"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    {showHistory ? '收起修改历史' : `查看修改历史(${log.editHistory!.length})`}
+                  </button>
+                )}
+              </div>
               <AnimatePresence>
                 {expanded && (
                   <motion.div
@@ -708,6 +721,55 @@ function ServiceLogItem({ log, isLast }: { log: ServiceLog; isLast: boolean }) {
                             className="aspect-square rounded-lg object-cover"
                           />
                         ))}
+                      </div>
+                    )}
+                    {hasHistory && showHistory && (
+                      <div className="mt-3 p-3 bg-amber-50 rounded-xl border border-amber-100">
+                        <div className="text-xs font-semibold text-amber-700 mb-3">修改历史</div>
+                        <div className="space-y-3">
+                          {log.editHistory!.map((record, idx) => (
+                            <div key={idx} className="pb-3 border-b border-amber-100 last:border-b-0 last:pb-0">
+                              <div className="flex items-center gap-2 mb-2">
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold">
+                                  第{idx + 1}次修改
+                                </span>
+                                <span className="text-[10px] text-secondary-400">
+                                  {format(new Date(record.timestamp), 'MM-dd HH:mm')}
+                                </span>
+                                {record.staffName && (
+                                  <span className="text-[10px] text-secondary-400">
+                                    操作人：{record.staffName}
+                                  </span>
+                                )}
+                              </div>
+                              {record.oldContent !== record.newContent && (
+                                <div className="text-[11px] space-y-1">
+                                  <div className="text-secondary-500">
+                                    原备注：<span className="line-through">{record.oldContent}</span>
+                                  </div>
+                                  <div className="text-emerald-700 font-medium">
+                                    新备注：{record.newContent}
+                                  </div>
+                                </div>
+                              )}
+                              {record.addedPhotos && record.addedPhotos.length > 0 && (
+                                <div className="mt-2">
+                                  <div className="text-[10px] text-secondary-400 mb-1">新增照片 ({record.addedPhotos.length}张)</div>
+                                  <div className="grid grid-cols-3 gap-1.5">
+                                    {record.addedPhotos.map((photo, pIdx) => (
+                                      <img
+                                        key={pIdx}
+                                        src={photo}
+                                        alt={`历史照片${pIdx + 1}`}
+                                        className="aspect-square rounded-md object-cover"
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </motion.div>

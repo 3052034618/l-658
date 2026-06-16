@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { BookingOrder, OrderStatus, ServiceLog } from '@/types';
+import type { BookingOrder, OrderStatus, ServiceLog, LogEditRecord } from '@/types';
 import { mockOrders } from '@/data/mockData';
 
 interface OrderState {
@@ -13,7 +13,7 @@ interface OrderState {
   updateOrderStatus: (id: string, status: OrderStatus) => void;
   assignStaff: (orderId: string, staffId: string, staffName: string) => void;
   addServiceLog: (orderId: string, log: ServiceLog) => void;
-  updateServiceLog: (orderId: string, logId: string, updates: Partial<ServiceLog>) => void;
+  updateServiceLog: (orderId: string, logId: string, updates: Partial<ServiceLog>, editRecord?: LogEditRecord) => void;
   addOrder: (order: BookingOrder) => void;
   reset: () => void;
 }
@@ -52,14 +52,29 @@ export const useOrderStore = create<OrderState>()(
             o.id === orderId ? { ...o, serviceLogs: [...o.serviceLogs, log] } : o
           ),
         })),
-      updateServiceLog: (orderId, logId, updates) =>
+      updateServiceLog: (orderId, logId, updates, editRecord) =>
         set((state) => ({
           orders: state.orders.map((o) =>
             o.id === orderId
               ? {
                   ...o,
                   serviceLogs: o.serviceLogs.map((l) =>
-                    l.id === logId ? { ...l, ...updates, photos: [...(l.photos || []), ...(updates.photos || [])] } : l
+                    l.id === logId
+                      ? {
+                          ...l,
+                          ...updates,
+                          photos: [...(l.photos || []), ...(updates.photos || [])],
+                          editHistory: [
+                            ...(l.editHistory || []),
+                            editRecord || {
+                              timestamp: new Date().toISOString(),
+                              oldContent: l.content,
+                              newContent: updates.content,
+                              addedPhotos: updates.photos,
+                            },
+                          ],
+                        }
+                      : l
                   ),
                 }
               : o

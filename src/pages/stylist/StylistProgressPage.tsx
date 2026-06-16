@@ -164,11 +164,24 @@ export default function StylistProgressPage() {
 
       if (existingLog) {
         const newPhotos = state.photos.filter((p) => !(existingLog.photos || []).includes(p));
-        if (newPhotos.length > 0 || state.note !== existingLog.content) {
-          updateServiceLog(order.id, existingLog.id, {
-            content: state.note || existingLog.content,
-            photos: newPhotos.length > 0 ? newPhotos : undefined,
-          });
+        if (newPhotos.length > 0 || (state.note && state.note !== existingLog.content)) {
+          const newContent = state.note && state.note !== existingLog.content ? state.note : undefined;
+          updateServiceLog(
+            order.id,
+            existingLog.id,
+            {
+              content: newContent || existingLog.content,
+              photos: newPhotos.length > 0 ? newPhotos : undefined,
+            },
+            {
+              timestamp: new Date().toISOString(),
+              staffId: order.assignedStaffId,
+              staffName: order.assignedStaffName,
+              oldContent: existingLog.content,
+              newContent: newContent || existingLog.content,
+              addedPhotos: newPhotos.length > 0 ? newPhotos : undefined,
+            }
+          );
         }
       } else {
         const log: ServiceLog = {

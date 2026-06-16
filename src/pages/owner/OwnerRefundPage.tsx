@@ -71,6 +71,7 @@ export default function OwnerRefundPage() {
   const pushNotification = useMessageStore((s) => s.pushNotification);
   const order = id ? getOrderById(id) : undefined;
   const existingPending = order ? getPendingByOrderId(order.id) : undefined;
+  const [operationType] = useState<'new' | 'update'>(existingPending ? 'update' : 'new');
 
   const [refundType, setRefundType] = useState<RefundType>(() => {
     if (!existingPending) return 'partial';
@@ -185,7 +186,7 @@ export default function OwnerRefundPage() {
         </button>
         <div>
           <h1 className="text-2xl font-display font-bold text-secondary-800">
-            {existingPending ? '修改退款申请' : '申请退款'}
+            {operationType === 'update' ? '修改退款申请' : '申请退款'}
           </h1>
           <p className="text-sm text-secondary-400 mt-0.5">订单号 {order.orderNo}</p>
         </div>
@@ -202,10 +203,10 @@ export default function OwnerRefundPage() {
               <CheckCircle2 className="w-10 h-10 text-emerald-500" />
             </div>
             <h2 className="text-2xl font-display font-bold text-secondary-800 mb-2">
-              {existingPending ? '申请已更新' : '申请已提交'}
+              {operationType === 'update' ? '申请已更新' : '申请已提交'}
             </h2>
             <p className="text-secondary-500 mb-6">
-              {existingPending
+              {operationType === 'update'
                 ? '您的退款申请内容已更新，客服会在1-2个工作日内审核，请留意消息通知'
                 : '我们的客服会在1-2个工作日内审核您的申请，请留意消息通知'}
             </p>

@@ -94,6 +94,15 @@ export interface BookingOrder {
 
 export type ServiceLogType = 'checkin' | 'progress' | 'photo' | 'alert' | 'complete';
 
+export interface LogEditRecord {
+  timestamp: string;
+  staffId?: string;
+  staffName?: string;
+  oldContent?: string;
+  newContent?: string;
+  addedPhotos?: string[];
+}
+
 export interface ServiceLog {
   id: string;
   timestamp: string;
@@ -104,6 +113,7 @@ export interface ServiceLog {
   photos?: string[];
   healthData?: HealthCheckData;
   stepIndex?: number;
+  editHistory?: LogEditRecord[];
 }
 
 export interface HealthCheckData {
@@ -147,6 +157,9 @@ export interface RefundRequest {
   reviewComment?: string;
   reviewedAt?: string;
   paidAt?: string;
+  paidBy?: string;
+  paidByName?: string;
+  batchNo?: string;
   createdAt: string;
 }
 

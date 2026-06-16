@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Calendar,
@@ -36,6 +37,7 @@ const STATUS_COLOR_MAP: Record<OrderStatus, { bg: string; border: string; text: 
 type ServiceFilter = 'all' | 'boarding' | 'grooming';
 
 export default function ManagerBoardPage() {
+  const navigate = useNavigate();
   const [selectedDate, setSelectedDate] = useState('2026-06-16');
   const [serviceFilter, setServiceFilter] = useState<ServiceFilter>('all');
   const orders = useOrderStore((s) => s.orders);
@@ -240,14 +242,17 @@ export default function ManagerBoardPage() {
               .filter((s) => s.role === 'stylist')
               .map((staff, rowIdx) => (
                 <div key={staff.id} className="flex border-b border-secondary-50">
-                  <div className="w-40 flex-shrink-0 px-4 py-4 flex items-center gap-3 border-r border-secondary-50">
+                  <div
+                    onClick={() => navigate(`/manager/staff/${staff.id}`)}
+                    className="w-40 flex-shrink-0 px-4 py-4 flex items-center gap-3 border-r border-secondary-50 cursor-pointer hover:bg-primary-50/50 transition-colors group"
+                  >
                     <img
                       src={staff.avatar}
                       alt={staff.name}
-                      className="w-9 h-9 rounded-full object-cover ring-2 ring-primary-100"
+                      className="w-9 h-9 rounded-full object-cover ring-2 ring-primary-100 group-hover:ring-primary-300 transition-all"
                     />
                     <div>
-                      <div className="text-sm font-semibold text-secondary-700">{staff.name}</div>
+                      <div className="text-sm font-semibold text-secondary-700 group-hover:text-primary-600 transition-colors">{staff.name}</div>
                       <div className="text-xs text-secondary-400">
                         {staff.currentLoad}/{staff.maxLoad} 任务
                       </div>

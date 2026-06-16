@@ -12,7 +12,7 @@ interface RefundState {
   addRequest: (request: Omit<RefundRequest, 'id' | 'createdAt'>) => void;
   updateRequest: (id: string, updates: Partial<Omit<RefundRequest, 'id' | 'createdAt'>>) => void;
   reviewRequest: (id: string, status: 'approved' | 'rejected', reviewerId: string, reviewerName: string, comment?: string) => void;
-  markAsPaid: (id: string) => void;
+  markAsPaid: (id: string, paidBy?: string, paidByName?: string, batchNo?: string) => void;
   reset: () => void;
 }
 
@@ -60,10 +60,19 @@ export const useRefundStore = create<RefundState>()(
               : r
           ),
         })),
-      markAsPaid: (id) =>
+      markAsPaid: (id, paidBy, paidByName, batchNo) =>
         set((state) => ({
           requests: state.requests.map((r) =>
-            r.id === id ? { ...r, status: 'paid', paidAt: new Date().toISOString() } : r
+            r.id === id
+              ? {
+                  ...r,
+                  status: 'paid',
+                  paidAt: new Date().toISOString(),
+                  paidBy,
+                  paidByName,
+                  batchNo,
+                }
+              : r
           ),
         })),
       reset: () => set({ requests: mockRefundRequests }),
