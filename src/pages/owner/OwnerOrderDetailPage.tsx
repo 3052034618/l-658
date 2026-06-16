@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
@@ -26,9 +26,10 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useOrderStore } from '@/stores/orderStore';
+import { useRefundStore } from '@/stores/refundStore';
 import { StatusBadge, StarRating } from '@/components/ui/Badges';
 import { SERVICE_STEP_LABELS } from '@/constants/labels';
-import type { ServiceLog, ServiceLogType } from '@/types';
+import type { ServiceLog, ServiceLogType, RefundRequest } from '@/types';
 import { format } from 'date-fns';
 import { clsx } from 'clsx';
 
@@ -53,7 +54,9 @@ export default function OwnerOrderDetailPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const getOrderById = useOrderStore((s) => s.getOrderById);
+  const getByOrderId = useRefundStore((s) => s.getByOrderId);
   const order = id ? getOrderById(id) : undefined;
+  const refundRequest = order ? getByOrderId(order.id) : undefined;
 
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [rating, setRating] = useState(5);
@@ -81,6 +84,28 @@ export default function OwnerOrderDetailPage() {
   }
 
   const currentStepIndex = SERVICE_STEP_LABELS.findIndex((s) => s.key === order.status);
+  const photosByStep = useMemo(() => {
+    const result: Record<number, { stepName: string; photos: string[]; logId: string }> = {};
+    const stepNames = order.serviceType === 'grooming'
+      ? ['接宠', '洗澡', '修剪', '吹干', '造型', '完成']
+      : ['入住', '首日', '每日', '离店'];
+    order.serviceLogs.forEach((log) => {
+      if (log.photos && log.photos.length > 0) {
+        const key = log.stepIndex ?? -1;
+        const stepName = key >= 0 ? stepNames[key] || '服务中' : log.type === 'checkin' ? '到店登记' : '服务中';
+        if (!result[key]) {
+          result[key] = { stepName, photos: [], logId: log.id };
+        }
+        log.photos.forEach((p) => {
+          if (!result[key].photos.includes(p)) {
+            result[key].photos.push(p);
+          }
+        });
+      }
+    });
+    return result;
+  }, [order.serviceLogs, order.serviceType]);
+
   const allPhotos = order.serviceLogs.reduce<string[]>((acc, log) => {
     log.photos?.forEach((p) => acc.push(p));
     return acc;
@@ -304,6 +329,108 @@ export default function OwnerOrderDetailPage() {
             </div>
           </div>
 
+          {refundRequest && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.05 }}
+              className="bg-white rounded-2xl border border-orange-100 p-6 shadow-card"
+            >
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-2">
+                  <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center">
+                    <RefreshCcw className="w-5 h-5 text-orange-600" />
+                  </div>
+                  <div>
+                    <div className="text-lg font-semibold text-secondary-800">退款进度</div>
+                    <div className="text-xs text-secondary-400">
+                      {refundRequest.type === 'change' ? '服务变更' : refundRequest.consumedRatio === 0 ? '全额退款' : '部分退款'} · 申请单号 {refundRequest.id}
+                    </div>
+                  </div>
+                </div>
+                <span className={clsx(
+                  'px-3 py-1.5 rounded-full text-xs font-bold',
+                  refundRequest.status === 'pending' ? 'bg-amber-100 text-amber-700' :
+                  refundRequest.status === 'approved' ? 'bg-emerald-100 text-emerald-700' :
+                  refundRequest.status === 'rejected' ? 'bg-rose-100 text-rose-700' :
+                  'bg-purple-100 text-purple-700'
+                )}>
+                  {refundRequest.status === 'pending' ? '待审核' :
+                   refundRequest.status === 'approved' ? '已通过待打款' :
+                   refundRequest.status === 'rejected' ? '已驳回' : '已退款到账'}
+                </span>
+              </div>
+
+              <div className="mb-6 p-4 bg-orange-50/50 rounded-xl border border-orange-100">
+                <div className="text-xs text-secondary-400 mb-2">退款原因</div>
+                <div className="text-sm text-secondary-700">{refundRequest.reason}</div>
+                <div className="grid grid-cols-3 gap-3 mt-4">
+                  <div>
+                    <div className="text-xs text-secondary-400 mb-1">申请金额</div>
+                    <div className="text-lg font-bold text-secondary-800">¥{refundRequest.requestedAmount}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-secondary-400 mb-1">系统计算</div>
+                    <div className="text-lg font-bold text-emerald-600">¥{refundRequest.calculatedAmount}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-secondary-400 mb-1">消耗比例</div>
+                    <div className="text-lg font-bold text-orange-600">{Math.round(refundRequest.consumedRatio * 100)}%</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative">
+                <div className="absolute left-[18px] top-2 bottom-2 w-0.5 bg-gradient-to-b from-orange-200 via-primary-200 to-emerald-200" />
+                <div className="space-y-5">
+                  <RefundStepItem
+                    icon={RefreshCcw}
+                    color="bg-orange-500"
+                    label="申请提交"
+                    done={true}
+                    time={format(new Date(refundRequest.createdAt), 'yyyy-MM-dd HH:mm')}
+                    staff={`申请人：${refundRequest.applicantName}`}
+                    amount={`申请 ¥${refundRequest.requestedAmount}`}
+                  />
+                  <RefundStepItem
+                    icon={UserCheck}
+                    color={refundRequest.status !== 'pending' ? 'bg-primary-500' : 'bg-gray-300'}
+                    label="客服审核"
+                    done={refundRequest.status !== 'pending'}
+                    active={refundRequest.status === 'pending'}
+                    time={refundRequest.reviewedAt ? format(new Date(refundRequest.reviewedAt), 'yyyy-MM-dd HH:mm') : '等待审核中...'}
+                    staff={refundRequest.reviewerName ? `审核人：${refundRequest.reviewerName}` : undefined}
+                    amount={refundRequest.reviewerName ? `核准 ¥${refundRequest.calculatedAmount}` : undefined}
+                    comment={refundRequest.reviewComment}
+                    status={refundRequest.status === 'approved' ? '通过' : refundRequest.status === 'rejected' ? '驳回' : undefined}
+                  />
+                  {(refundRequest.status === 'approved' || refundRequest.status === 'paid') && (
+                    <RefundStepItem
+                      icon={Sparkles}
+                      color={refundRequest.status === 'paid' ? 'bg-emerald-500' : 'bg-gray-300'}
+                      label="财务打款"
+                      done={refundRequest.status === 'paid'}
+                      active={refundRequest.status === 'approved'}
+                      time={refundRequest.paidAt ? format(new Date(refundRequest.paidAt), 'yyyy-MM-dd HH:mm') : '待财务处理...'}
+                      staff={refundRequest.paidAt ? '处理人：财务系统' : undefined}
+                      amount={refundRequest.paidAt ? `到账 ¥${refundRequest.calculatedAmount}` : undefined}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {refundRequest.status === 'pending' && (
+                <button
+                  onClick={() => navigate(`/owner/orders/${order!.id}/refund`)}
+                  className="w-full mt-6 py-3 rounded-xl font-medium text-orange-600 bg-orange-50 hover:bg-orange-100 transition-colors flex items-center justify-center gap-2"
+                >
+                  <RefreshCcw className="w-4 h-4" />
+                  修改退款申请
+                </button>
+              )}
+            </motion.div>
+          )}
+
           <div className="bg-white rounded-2xl border border-secondary-100 p-6">
             <div className="flex items-center justify-between mb-5">
               <div className="text-lg font-semibold text-secondary-800">服务日志</div>
@@ -326,32 +453,44 @@ export default function OwnerOrderDetailPage() {
             )}
           </div>
 
-          {allPhotos.length > 0 && (
+          {Object.keys(photosByStep).length > 0 && (
             <div className="bg-white rounded-2xl border border-secondary-100 p-6">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-2">
                   <Image className="w-5 h-5 text-purple-500" />
                   <span className="text-lg font-semibold text-secondary-800">照片记录</span>
                 </div>
-                <div className="text-sm text-secondary-400">{allPhotos.length} 张照片</div>
+                <div className="text-sm text-secondary-400">{allPhotos.length} 张 · {Object.keys(photosByStep).length} 个步骤</div>
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                {allPhotos.map((photo, idx) => (
-                  <motion.div
-                    key={idx}
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: idx * 0.05 }}
-                    className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group"
-                    onClick={() => setExpandedPhoto(photo)}
-                  >
-                    <img
-                      src={photo}
-                      alt={`服务照片${idx + 1}`}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                    />
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors" />
-                  </motion.div>
+              <div className="space-y-6">
+                {(Object.entries(photosByStep) as [string, { stepName: string; photos: string[]; logId: string }][]).map(([stepKey, group], groupIdx) => (
+                  <div key={stepKey}>
+                    <div className="flex items-center gap-2 mb-3">
+                      <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-700">
+                        {group.stepName}
+                      </span>
+                      <span className="text-xs text-secondary-400">{group.photos.length} 张</span>
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      {group.photos.map((photo, idx) => (
+                        <motion.div
+                          key={`${stepKey}-${idx}`}
+                          initial={{ opacity: 0, scale: 0.9 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={{ delay: (groupIdx * group.photos.length + idx) * 0.03 }}
+                          className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group shadow-soft hover:shadow-floating transition-all"
+                          onClick={() => setExpandedPhoto(photo)}
+                        >
+                          <img
+                            src={photo}
+                            alt={`${group.stepName}-${idx + 1}`}
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                          />
+                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors" />
+                        </motion.div>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>
@@ -577,6 +716,69 @@ function ServiceLogItem({ log, isLast }: { log: ServiceLog; isLast: boolean }) {
             </>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface RefundStepItemProps {
+  icon: typeof RefreshCcw;
+  color: string;
+  label: string;
+  done: boolean;
+  active?: boolean;
+  time: string;
+  staff?: string;
+  amount?: string;
+  comment?: string;
+  status?: '通过' | '驳回';
+}
+
+function RefundStepItem({ icon: Icon, color, label, done, active, time, staff, amount, comment, status }: RefundStepItemProps) {
+  return (
+    <div className="flex items-start gap-4 relative z-10">
+      <div className={clsx(
+        'w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ring-4 ring-white shadow-soft',
+        color,
+        active && 'animate-pulse',
+      )}>
+        <Icon className={clsx('w-4.5 h-4.5', done ? 'text-white' : 'text-white/70')} />
+      </div>
+      <div className="flex-1 min-w-0 pt-0.5">
+        <div className="flex items-center gap-2 mb-1 flex-wrap">
+          <span className={clsx(
+            'font-semibold text-sm',
+            done ? 'text-secondary-800' : active ? 'text-primary-600' : 'text-secondary-400'
+          )}>
+            {label}
+          </span>
+          {status && (
+            <span className={clsx(
+              'px-2 py-0.5 rounded-full text-[10px] font-bold',
+              status === '通过' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+            )}>
+              {status}
+            </span>
+          )}
+          {amount && (
+            <span className={clsx(
+              'px-2 py-0.5 rounded-full text-[10px] font-bold',
+              status === '驳回' ? 'bg-gray-100 text-gray-500' : 'bg-primary-50 text-primary-600'
+            )}>
+              {amount}
+            </span>
+          )}
+        </div>
+        <div className="text-xs text-secondary-500 mb-1">{time}</div>
+        {staff && (
+          <div className="text-xs text-secondary-400 mb-1">{staff}</div>
+        )}
+        {comment && (
+          <div className="mt-2 p-2.5 bg-rose-50 rounded-lg text-xs text-rose-700 border border-rose-100">
+            <div className="font-semibold mb-0.5">驳回原因：</div>
+            {comment}
+          </div>
+        )}
       </div>
     </div>
   );

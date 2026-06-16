@@ -184,7 +184,9 @@ export default function OwnerRefundPage() {
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-2xl font-display font-bold text-secondary-800">申请退款</h1>
+          <h1 className="text-2xl font-display font-bold text-secondary-800">
+            {existingPending ? '修改退款申请' : '申请退款'}
+          </h1>
           <p className="text-sm text-secondary-400 mt-0.5">订单号 {order.orderNo}</p>
         </div>
       </div>
@@ -200,10 +202,12 @@ export default function OwnerRefundPage() {
               <CheckCircle2 className="w-10 h-10 text-emerald-500" />
             </div>
             <h2 className="text-2xl font-display font-bold text-secondary-800 mb-2">
-              申请已提交
+              {existingPending ? '申请已更新' : '申请已提交'}
             </h2>
             <p className="text-secondary-500 mb-6">
-              我们的客服会在1-2个工作日内审核您的申请，请留意消息通知
+              {existingPending
+                ? '您的退款申请内容已更新，客服会在1-2个工作日内审核，请留意消息通知'
+                : '我们的客服会在1-2个工作日内审核您的申请，请留意消息通知'}
             </p>
 
             {refundType !== 'change' && (

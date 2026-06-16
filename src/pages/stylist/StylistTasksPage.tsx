@@ -20,7 +20,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useOrderStore } from '@/stores/orderStore';
-import { mockPets } from '@/data/mockData';
+import { useAuthStore } from '@/stores/authStore';
+import { mockPets, mockStaff } from '@/data/mockData';
 import type { BookingOrder } from '@/types';
 import { ORDER_STATUS_LABEL } from '@/types';
 import { StarRating, EmptyState } from '@/components/ui/Badges';
@@ -36,34 +37,32 @@ interface TabConfig {
   filter: (o: BookingOrder) => boolean;
 }
 
-const TABS: TabConfig[] = [
+const TABS_BASE: { key: TabKey; label: string; icon: typeof Clock; baseFilter: (o: BookingOrder) => boolean }[] = [
   {
     key: 'pending',
     label: '待接单',
     icon: Timer,
-    filter: (o) => (o.status === 'assigned' || o.status === 'confirmed') && o.assignedStaffId === 'u_003',
+    baseFilter: (o) => o.status === 'assigned' || o.status === 'confirmed',
   },
   {
     key: 'in_service',
     label: '进行中',
     icon: Sparkles,
-    filter: (o) => o.status === 'in_service' && o.assignedStaffId === 'u_003',
+    baseFilter: (o) => o.status === 'in_service',
   },
   {
     key: 'completed',
     label: '已完成',
     icon: CheckCircle2,
-    filter: (o) => o.status === 'completed' && o.assignedStaffId === 'u_003',
+    baseFilter: (o) => o.status === 'completed',
   },
   {
     key: 'cancelled',
     label: '已取消',
     icon: XCircle,
-    filter: (o) => (o.status === 'cancelled' || o.status === 'refunded') && o.assignedStaffId === 'u_003',
+    baseFilter: (o) => o.status === 'cancelled' || o.status === 'refunded',
   },
 ];
-
-const STYLIST_ID = 'u_003';
 
 const getPetPhotos = (petId: string) => {
   const pet = mockPets.find((p) => p.id === petId);
@@ -87,6 +86,9 @@ const groomingSteps = ['接宠', '洗澡', '修剪', '吹干', '造型', '完成
 export default function StylistTasksPage() {
   const navigate = useNavigate();
   const orders = useOrderStore((s) => s.orders);
+  const currentUser = useAuthStore((s) => s.currentUser);
+  const STYLIST_ID = currentUser?.id || 'u_003';
+  const staffInfo = mockStaff.find((s) => s.id === STYLIST_ID);
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
   const [now, setNow] = useState(new Date());
 
@@ -95,15 +97,21 @@ export default function StylistTasksPage() {
     return () => clearInterval(timer);
   }, []);
 
+  const TABS = useMemo<TabConfig[]>(() => {
+    return TABS_BASE.map((t) => ({
+      key: t.key,
+      label: t.label,
+      icon: t.icon,
+      filter: (o) => t.baseFilter(o) && o.assignedStaffId === STYLIST_ID,
+    }));
+  }, [STYLIST_ID]);
+
   const myOrders = useMemo(() => {
     return orders.filter((o) => {
       if (o.assignedStaffId === STYLIST_ID) return true;
-      if (!o.assignedStaffId && o.status === 'confirmed') {
-        return o.storeId === 's_001';
-      }
       return false;
     });
-  }, [orders]);
+  }, [orders, STYLIST_ID]);
 
   const todayStr = '2026-06-16';
   const todayOrders = useMemo(
@@ -536,7 +544,7 @@ export default function StylistTasksPage() {
         className="mb-6"
       >
         <h1 className="text-2xl font-display font-bold text-secondary-800">任务工作台</h1>
-        <p className="text-sm text-secondary-400 mt-1">张小美 · {format(now, 'yyyy年MM月dd日 EEEE')}</p>
+        <p className="text-sm text-secondary-400 mt-1">{staffInfo?.name || currentUser?.name || '美容师'} · {format(now, 'yyyy年MM月dd日 EEEE')}</p>
       </motion.div>
 
       <motion.div

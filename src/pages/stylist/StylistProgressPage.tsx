@@ -61,15 +61,22 @@ export default function StylistProgressPage() {
     if (!order) return initial;
     const s = order.serviceType === 'grooming' ? GROOMING_STEPS : BOARDING_STEPS;
     s.forEach((_, i) => {
-      const log = order.serviceLogs[i];
-      initial[i] = {
-        completed: i === 0 ? true : i === 1 && order.status === 'in_service',
-        time: log ? format(new Date(log.timestamp), 'HH:mm') : '',
-        photos: log?.photos || (i === 1 ? [
-          'https://images.unsplash.com/photo-1534361960057-19889db9621e?w=400&h=400&fit=crop',
-        ] : []),
-        note: log?.content?.includes('开始洗澡') ? '洗澡完成，毛发清洁干净' : log?.content?.includes('修剪') ? '修剪造型进行中' : '',
-      };
+      const existingLog = order.serviceLogs.find((l) => l.stepIndex === i);
+      if (existingLog) {
+        initial[i] = {
+          completed: true,
+          time: format(new Date(existingLog.timestamp), 'HH:mm'),
+          photos: existingLog.photos ? [...existingLog.photos] : [],
+          note: existingLog.content.includes('步骤已完成') ? '' : existingLog.content,
+        };
+      } else {
+        initial[i] = {
+          completed: false,
+          time: '',
+          photos: [],
+          note: '',
+        };
+      }
     });
     return initial;
   });
